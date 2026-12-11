@@ -82,7 +82,7 @@ class BatchRequestContent(Parsable):
             request_id: Optional[str]: The request id to add.
         """
         request_id = request_id if request_id else str(uuid.uuid4())
-        self.add_request(request_id, BatchRequestItem(request_information))
+        self.add_request(request_id, BatchRequestItem(request_information, id=request_id))
 
     def add_urllib_request(self, request: Request, request_id: Optional[str] = None) -> None:
         """
@@ -92,7 +92,9 @@ class BatchRequestContent(Parsable):
             request_id: Optional[str]: The request id to add.
         """
         request_id = request_id if request_id else str(uuid.uuid4())
-        self.add_request(request_id, BatchRequestItem.create_with_urllib_request(request))
+        self.add_request(
+            request_id, BatchRequestItem.create_with_urllib_request(request, id=request_id)
+        )
 
     def remove(self, request_id: str) -> None:
         """

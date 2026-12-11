@@ -87,6 +87,22 @@ def test_add_urllib_request(batch_request_content):
     assert len(batch_request_content.requests) == 3
 
 
+def test_add_request_information_uses_given_request_id(batch_request_content):
+    new_request_info = RequestInformation()
+    new_request_info.http_method = "DELETE"
+    new_request_info.url = "https://graph.microsoft.com/v1.0/groups"
+    batch_request_content.add_request_information(new_request_info, "delete-groups")
+    assert "delete-groups" in batch_request_content.requests
+    assert batch_request_content.requests["delete-groups"].id == "delete-groups"
+
+
+def test_add_urllib_request_uses_given_request_id(batch_request_content):
+    urllib_request = Request("https://graph.microsoft.com/v1.0/me", method="PATCH")
+    batch_request_content.add_urllib_request(urllib_request, "patch-me")
+    assert "patch-me" in batch_request_content.requests
+    assert batch_request_content.requests["patch-me"].id == "patch-me"
+
+
 def test_finalize(batch_request_content):
     finalized_batch_request_content = batch_request_content.finalize()
     assert batch_request_content.is_finalized

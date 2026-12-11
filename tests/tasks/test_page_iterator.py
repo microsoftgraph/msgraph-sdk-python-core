@@ -111,3 +111,74 @@ async def test_iterate():
             await page_iterator.iterate(lambda _: True)
             assert mock_next.call_count == 2
             assert mock_enumerate.call_count == 2
+
+
+def _page(next_link, value):
+    return PageResult(odata_next_link=next_link, value=value)
+
+
+async def _iterate_all(first_page, later_pages):
+    """Iterates with a callback that collects every item and returns True.
+
+    Returns the collected items and the URLs requested for the later pages.
+    """
+    adapter = Mock()
+    adapter.send_async = AsyncMock(side_effect=later_pages)
+    seen = []
+
+    await PageIterator(first_page, adapter).iterate(lambda item: seen.append(item) or True)
+
+    requested = [call.args[0].url for call in adapter.send_async.call_args_list]
+    return seen, requested
+
+
+@pytest.mark.asyncio
+async def test_iterate_continues_past_empty_first_page():
+    seen, requested = await _iterate_all(
+        _page("https://graph.microsoft.com/v1.0/users?$skiptoken=1", []),
+        [
+            _page("https://graph.microsoft.com/v1.0/users?$skiptoken=2", ["a", "b"]),
+            _page(None, ["c"]),
+        ],
+    )
+    assert seen == ["a", "b", "c"]
+    assert requested == [
+        "https://graph.microsoft.com/v1.0/users?$skiptoken=1",
+        "https://graph.microsoft.com/v1.0/users?$skiptoken=2",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_iterate_continues_past_empty_middle_page():
+    seen, requested = await _iterate_all(
+        _page("https://graph.microsoft.com/v1.0/users?$skiptoken=1", ["a"]),
+        [
+            _page("https://graph.microsoft.com/v1.0/users?$skiptoken=2", []),
+            _page(None, ["b", "c"]),
+        ],
+    )
+    assert seen == ["a", "b", "c"]
+    assert requested == [
+        "https://graph.microsoft.com/v1.0/users?$skiptoken=1",
+        "https://graph.microsoft.com/v1.0/users?$skiptoken=2",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_iterate_stops_after_empty_last_page():
+    seen, requested = await _iterate_all(
+        _page("https://graph.microsoft.com/v1.0/users?$skiptoken=1", ["a"]),
+        [_page(None, [])],
+    )
+    assert seen == ["a"]
+    assert requested == ["https://graph.microsoft.com/v1.0/users?$skiptoken=1"]
+
+
+@pytest.mark.asyncio
+async def test_iterate_stops_at_page_without_value():
+    seen, requested = await _iterate_all(
+        _page("https://graph.microsoft.com/v1.0/users?$skiptoken=1", ["a"]),
+        [_page("https://graph.microsoft.com/v1.0/users?$skiptoken=2", None)],
+    )
+    assert seen == ["a"]
+    assert requested == ["https://graph.microsoft.com/v1.0/users?$skiptoken=1"]

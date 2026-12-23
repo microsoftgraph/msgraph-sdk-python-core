@@ -1,14 +1,88 @@
-import pytest
-from unittest.mock import Mock
+import base64
+import json
 from io import BytesIO
-from kiota_abstractions.serialization import ParseNode, SerializationWriter, Parsable, ParseNodeFactoryRegistry
-from msgraph_core.requests.batch_response_item import BatchResponseItem
+from unittest.mock import Mock
+
+import pytest
+from kiota_abstractions.serialization import (
+    Parsable,
+    ParseNode,
+    ParseNodeFactoryRegistry,
+    SerializationWriter,
+)
+from kiota_serialization_json.json_parse_node_factory import JsonParseNodeFactory
+
+from msgraph_core.models import LargeFileUploadSession
 from msgraph_core.requests.batch_response_content import BatchResponseContent
+from msgraph_core.requests.batch_response_item import BatchResponseItem
 
 
 @pytest.fixture
 def batch_response_content():
     return BatchResponseContent()
+
+
+@pytest.fixture
+def parsed_batch(monkeypatch):
+    factory = JsonParseNodeFactory()
+    monkeypatch.setitem(
+        ParseNodeFactoryRegistry.CONTENT_TYPE_ASSOCIATED_FACTORIES, "application/json", factory
+    )
+    payload = """{
+        "responses": [
+            {"id": "upload", "status": 200, "headers": {"Content-Type": "application/json"},
+             "body": {"nextExpectedRanges": ["42-"]}},
+            {"id": "items", "status": 200,
+             "body": {"value": ["O'Brien", "café", "2026-04-03", false, null]}},
+            {"id": "array", "status": 200, "body": [{"id": "A"}]},
+            {"id": "empty-object", "status": 200, "body": {}},
+            {"id": "empty-array", "status": 200, "body": []},
+            {"id": "binary", "status": 200, "body": "AP8="},
+            {"id": "missing", "status": 204},
+            {"id": "null", "status": 204, "body": null}
+        ]
+    }"""
+    node = factory.get_root_parse_node("application/json", payload.encode("utf-8"))
+    return node.get_object_value(BatchResponseContent)
+
+
+@pytest.mark.parametrize(
+    "request_id, expected", [
+        ("items", {
+            "value": ["O'Brien", "café", "2026-04-03", False, None]
+        }),
+        ("array", [{
+            "id": "A"
+        }]),
+        ("empty-object", {}),
+        ("empty-array", []),
+    ]
+)
+def test_json_response_body_is_preserved(parsed_batch, request_id, expected):
+    assert json.loads(parsed_batch.get_response_stream_by_id(request_id).read()) == expected
+
+
+def test_typed_response_after_reading_stream(parsed_batch):
+    stream = parsed_batch.get_response_stream_by_id("upload")
+    stream.read(1)
+    session = parsed_batch.get_response_by_id("upload", LargeFileUploadSession)
+    assert session.next_expected_ranges == ["42-"]
+    assert stream.tell() == 1
+
+
+def test_typed_response_from_base64_stream(parsed_batch):
+    item = parsed_batch.get_response_by_id("upload")
+    body = b'{"nextExpectedRanges": ["17-"]}'
+    item.body = BytesIO(base64.b64encode(body))
+    session = parsed_batch.get_response_by_id("upload", LargeFileUploadSession)
+    assert session.next_expected_ranges == ["17-"]
+    assert item.body.read() == body
+
+
+def test_binary_and_missing_response_bodies(parsed_batch):
+    assert parsed_batch.get_response_stream_by_id("binary").read() == b"\x00\xff"
+    assert parsed_batch.get_response_stream_by_id("missing") is None
+    assert parsed_batch.get_response_stream_by_id("null") is None
 
 
 def test_initialization(batch_response_content):

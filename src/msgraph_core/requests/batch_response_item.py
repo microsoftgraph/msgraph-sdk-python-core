@@ -1,5 +1,6 @@
+import json
 from io import BytesIO
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from deprecated import deprecated
 from kiota_abstractions.serialization import (
@@ -148,6 +149,15 @@ class BatchResponseItem(Parsable):
         Gets the deserialization information for this object.
 
         """
+
+        def read_body(node: ParseNode) -> Optional[Union[BytesIO, bytes]]:
+            # Graph embeds JSON directly. Kiota's byte reader only handles base64 strings.
+            # Use the JSON value before untyped conversion can turn strings into dates or UUIDs.
+            value = getattr(node, "_json_node", None)
+            if isinstance(value, (dict, list)):
+                return BytesIO(json.dumps(value).encode("utf-8"))
+            return node.get_bytes_value()
+
         return {
             "id": lambda x: setattr(self, "id", x.get_str_value()),
             "status": lambda x: setattr(self, "status", x.get_int_value()),
@@ -156,7 +166,7 @@ class BatchResponseItem(Parsable):
                 "headers",
                 x.try_get_anything(x._json_node)  # type: ignore
             ),  # need interface to return a dictionary
-            "body": lambda x: setattr(self, "body", x.get_bytes_value()),
+            "body": lambda x: setattr(self, "body", read_body(x)),
         }
 
     def serialize(self, writer: SerializationWriter) -> None:

@@ -120,19 +120,17 @@ class BatchResponseContent(Parsable):
         if not content_type:
             raise RuntimeError("Unable to get content-type header in response item")
 
-        response_body = response.body or BytesIO()
+        body = response.body
         try:
+            # Kiota factories take bytes. Read the whole body without moving the stream cursor.
+            content = body.getvalue() if isinstance(body, BytesIO) else body or b""
+            registry = ParseNodeFactoryRegistry()
             try:
-                parse_node = ParseNodeFactoryRegistry().get_root_parse_node(
-                    content_type, response_body
-                )
+                parse_node = registry.get_root_parse_node(content_type, content)
             except Exception:
-                response_body.seek(0)
-                base64_decoded_body = BytesIO(base64.b64decode(response_body.read()))
-                parse_node = ParseNodeFactoryRegistry().get_root_parse_node(
-                    content_type, base64_decoded_body
-                )
-                response.body = base64_decoded_body
+                decoded = base64.b64decode(content)
+                parse_node = registry.get_root_parse_node(content_type, decoded)
+                response.body = BytesIO(decoded)
             return parse_node.get_object_value(type)
         except Exception:
             raise ValueError(

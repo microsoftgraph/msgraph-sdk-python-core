@@ -111,3 +111,41 @@ async def test_iterate():
             await page_iterator.iterate(lambda _: True)
             assert mock_next.call_count == 2
             assert mock_enumerate.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_iterate_follows_next_links_across_empty_pages():
+    links = [f"https://graph.microsoft.com/v1.0/users?$skiptoken={n}" for n in range(1, 4)]
+    first, last = Mock(), Mock()
+    adapter = Mock()
+    adapter.send_async = AsyncMock(
+        side_effect=[
+            PageResult(links[1], [first]),
+            PageResult(links[2], []),
+            PageResult(None, [last]),
+        ]
+    )
+    iterator = PageIterator(PageResult(links[0], []), adapter)
+    callback = Mock(return_value=True)
+
+    await iterator.iterate(callback)
+
+    assert [call.args[0] for call in callback.call_args_list] == [first, last]
+    assert [call.args[0].url for call in adapter.send_async.await_args_list] == links
+
+
+@pytest.mark.asyncio
+async def test_iterate_pauses_before_fetching_another_page():
+    adapter = Mock()
+    adapter.send_async = AsyncMock(return_value=PageResult(None, []))
+    item = Mock()
+    page = PageResult("https://graph.microsoft.com/v1.0/users?$skiptoken=1", [item])
+    iterator = PageIterator(page, adapter)
+    callback = Mock(return_value=False)
+
+    await iterator.iterate(callback)
+    adapter.send_async.assert_not_awaited()
+
+    await iterator.iterate(callback)
+    adapter.send_async.assert_awaited_once()
+    callback.assert_called_once_with(item)

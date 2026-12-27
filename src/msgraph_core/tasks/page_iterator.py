@@ -131,7 +131,8 @@ Methods:
         """
         while True:
             keep_iterating = self.enumerate(callback)
-            if not keep_iterating:
+            # An empty page also makes enumerate() return False, but may have a next link.
+            if not keep_iterating and self.current_page.value:
                 return
             next_page = await self.next()
             if not next_page:

@@ -233,7 +233,8 @@ class LargeFileUploadTask:
         upload_url = self.get_validated_upload_url(self.upload_session)
         request_information = RequestInformation(method=Method.DELETE, url_template=upload_url)
 
-        await self.request_adapter.send_no_response_content_async(request_information)
+        error_map: dict[str, int] = {}
+        await self.request_adapter.send_no_response_content_async(request_information, error_map)
 
         if hasattr(self.upload_session, 'is_cancelled'):
             self.upload_session.is_cancelled = True

@@ -1,4 +1,5 @@
 import pytest
+import base64
 import json
 from io import BytesIO
 from unittest.mock import Mock
@@ -164,3 +165,11 @@ def test_serialize_json(batch_request_item):
     assert content["headers"] == {"content-type": "application/json"}
     assert content["body"] == {"key": "value"}
 
+
+@pytest.mark.parametrize("body", [b"plain text", b"\x89PNG\r\n\x1a\n\xff\xd8"])
+def test_serialize_non_json_body_as_base64(request_info, body):
+    request_info.content = body
+    writer = JsonSerializationWriterFactory().get_serialization_writer('application/json')
+    BatchRequestItem(request_information=request_info).serialize(writer)
+    content = json.loads(writer.get_serialized_content())
+    assert base64.b64decode(content["body"]) == body

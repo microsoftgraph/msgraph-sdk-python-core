@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING, Optional, Union
+from urllib.parse import urlparse
 
 from kiota_authentication_azure.azure_identity_authentication_provider import (
     AzureIdentityAuthenticationProvider as KiotaAzureIdentityAuthenticationProvider,
@@ -19,7 +20,7 @@ class AzureIdentityAuthenticationProvider(KiotaAzureIdentityAuthenticationProvid
         credentials: Union["TokenCredential", "AsyncTokenCredential"],
         options: Optional[dict] = {},
         scopes: list[str] = [],
-        allowed_hosts: list[str] = [nc.value for nc in NationalClouds]
+        allowed_hosts: list[str] = [urlparse(nc.value).netloc for nc in NationalClouds]
     ) -> None:
         """[summary]
 
@@ -30,6 +31,7 @@ class AzureIdentityAuthenticationProvider(KiotaAzureIdentityAuthenticationProvid
             scopes (list[str]): The scopes to use for authentication.
                 Defaults to 'https://<national_cloud_domain>/.default'.
             allowed_hosts (Optional[list[str]]): The allowed hosts to use for
-                authentication. Defaults to Microsoft National Clouds.
+                authentication, without the 'https://' prefix. Defaults to Microsoft
+                National Clouds.
         """
         super().__init__(credentials, options, scopes, allowed_hosts)
